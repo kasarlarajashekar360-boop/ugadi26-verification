@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UGADI 26 — Authorization</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #060d1a;
+      --surface: #0b1628;
+      --border: #1a3a5c;
+      --green: #22c55e;
+      --green-dim: #16a34a;
+      --green-glow: rgba(34, 197, 94, 0.35);
+      --green-glow-soft: rgba(34, 197, 94, 0.08);
+      --text: #c8e6ff;
+      --text-dim: #4a7fa8;
+      --accent: #0ea5e9;
+      --scan: rgba(34, 197, 94, 0.06);
+      --mono: 'Share Tech Mono', 'Courier New', monospace;
+      --display: 'Orbitron', 'Share Tech Mono', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--mono);
+      overflow: hidden;
+    }
+
+    /* ── Grid background ── */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image:
+        linear-gradient(rgba(14, 165, 233, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 165, 233, 0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Vignette ── */
+    body::after {
+      content: '';
+      position: fixed; inset: 0;
+      background: radial-gradient(ellipse at center, transparent 40%, #060d1a 100%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ── Scanline overlay ── */
+    .scanlines {
+      position: fixed; inset: 0;
+      background: repeating-linear-gradient(
+        to bottom,
+        transparent,
+        transparent 2px,
+        var(--scan) 2px,
+        var(--scan) 4px
+      );
+      pointer-events: none;
+      z-index: 1;
+      animation: scanroll 8s linear infinite;
+    }
+
+    @keyframes scanroll {
+      0% { background-position: 0 0; }
+      100% { background-position: 0 200px; }
+    }
+
+    /* ── Corner brackets ── */
+    .corner {
+      position: fixed;
+      width: 60px; height: 60px;
+      border-color: var(--accent);
+      border-style: solid;
+      opacity: 0.3;
+      z-index: 2;
+    }
+    .corner.tl { top: 20px; left: 20px; border-width: 2px 0 0 2px; }
+    .corner.tr { top: 20px; right: 20px; border-width: 2px 2px 0 0; }
+    .corner.bl { bottom: 20px; left: 20px; border-width: 0 0 2px 2px; }
+    .corner.br { bottom: 20px; right: 20px; border-width: 0 2px 2px 0; }
+
+    /* ── Main wrapper ── */
+    #app {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    /* ══════════════════════════
+       SCREEN 1 — LOADING
+    ══════════════════════════ */
+    #screen-loading {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 36px;
+      opacity: 1;
+      transition: opacity 0.6s ease;
+    }
+    #screen-loading.hide { opacity: 0; pointer-events: none; }
+
+    .logo-mark {
+      width: 72px; height: 72px;
+      border: 2px solid var(--accent);
+      border-radius: 14px;
+      display: flex; align-items: center; justify-content: center;
+      position: relative;
+      animation: logoPulse 2s ease-in-out infinite;
+    }
+    .logo-mark::before {
+      content: '';
+      position: absolute; inset: 6px;
+      border: 1px solid rgba(14,165,233,0.3);
+      border-radius: 8px;
+    }
+    .logo-inner {
+      font-family: var(--display);
+      font-size: 20px;
+      font-weight: 900;
+      color: var(--accent);
+      letter-spacing: 2px;
+    }
+    @keyframes logoPulse {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(14,165,233,0.4), 0 0 20px rgba(14,165,233,0.15); }
+      50% { box-shadow: 0 0 0 8px rgba(14,165,233,0), 0 0 30px rgba(14,165,233,0.3); }
+    }
+
+    .loading-text {
+      font-family: var(--display);
+      font-size: clamp(13px, 3.5vw, 16px);
+      letter-spacing: 4px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .loading-text span {
+      display: inline-block;
+      animation: dotBlink 1.2s ease-in-out infinite;
+    }
+    .loading-text span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-text span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotBlink {
+      0%, 80%, 100% { opacity: 0.2; }
+      40% { opacity: 1; }
+    }
+
+    .progress-track {
+      width: min(320px, 80vw);
+      height: 3px;
+      background: rgba(14,165,233,0.15);
+      border-radius: 2px;
+      overflow: hidden;
+      position: relative;
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+      border-radius: 2px;
+      box-shadow: 0 0 12px var(--accent);
+      transition: width 0.1s linear;
+    }
+
+    .sys-log {
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+      text-align: center;
+      height: 16px;
+      opacity: 0.6;
+      transition: opacity 0.3s;
+    }
+
+    /* ══════════════════════════
+       SCREEN 2 — APPROVED
+    ══════════════════════════ */
+    #screen-approved {
+      display: none;
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.7s ease, transform 0.7s ease;
+      width: 100%;
+      max-width: 420px;
+    }
+    #screen-approved.show {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+    }
+    #screen-approved.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Header bar */
+    .card-header {
+      width: 100%;
+      background: rgba(34,197,94,0.08);
+      border: 1px solid rgba(34,197,94,0.3);
+      border-bottom: none;
+      border-radius: 16px 16px 0 0;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .header-id {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--green-dim);
+      opacity: 0.7;
+    }
+    .header-live {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--green);
+    }
+    .live-dot {
+      width: 6px; height: 6px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: livePulse 1.5s ease-in-out infinite;
+    }
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; box-shadow: 0 0 0 0 var(--green-glow); }
+      50% { opacity: 0.7; box-shadow: 0 0 0 4px transparent; }
+    }
+
+    /* Main card */
+    .card {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-bottom: none;
+      padding: 36px 28px 28px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+    }
+
+    /* Checkmark */
+    .check-wrap {
+      position: relative;
+      width: 88px; height: 88px;
+    }
+    .check-ring {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      border: 2px solid var(--green);
+      box-shadow: 0 0 24px var(--green-glow), inset 0 0 24px var(--green-glow-soft);
+      animation: ringGlow 2.5s ease-in-out infinite;
+    }
+    @keyframes ringGlow {
+      0%, 100% { box-shadow: 0 0 16px var(--green-glow), inset 0 0 16px var(--green-glow-soft); }
+      50% { box-shadow: 0 0 36px var(--green-glow), inset 0 0 36px rgba(34,197,94,0.12); }
+    }
+    .check-ring-outer {
+      position: absolute;
+      inset: -8px;
+      border-radius: 50%;
+      border: 1px solid rgba(34,197,94,0.2);
+      animation: ringRotate 8s linear infinite;
+    }
+    .check-ring-outer::before {
+      content: '';
+      position: absolute;
+      top: -2px; left: 50%;
+      transform: translateX(-50%);
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    @keyframes ringRotate {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .check-bg {
+      position: absolute; inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(34,197,94,0.12) 0%, transparent 70%);
+    }
+    .check-icon {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .check-svg {
+      width: 40px; height: 40px;
+      stroke: var(--green);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      fill: none;
+      filter: drop-shadow(0 0 6px var(--green));
+    }
+    .check-path {
+      stroke-dasharray: 60;
+      stroke-dashoffset: 60;
+      animation: drawCheck 0.6s ease-out 0.3s forwards;
+    }
+    @keyframes drawCheck {
+      to { stroke-dashoffset: 0; }
+    }
+
+    /* Status badge */
+    .status-badge {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .status-label {
+      font-size: 10px;
+      letter-spacing: 4px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .status-value {
+      font-family: var(--display);
+      font-size: clamp(28px, 9vw, 40px);
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: var(--green);
+      text-shadow:
+        0 0 20px var(--green-glow),
+        0 0 40px var(--green-glow),
+        0 0 80px rgba(34,197,94,0.15);
+      animation: glowPulse 3s ease-in-out infinite;
+    }
+    @keyframes glowPulse {
+      0%, 100% {
+        text-shadow: 0 0 20px var(--green-glow), 0 0 40px var(--green-glow), 0 0 80px rgba(34,197,94,0.15);
+      }
+      50% {
+        text-shadow: 0 0 30px var(--green-glow), 0 0 60px rgba(34,197,94,0.5), 0 0 100px rgba(34,197,94,0.2);
+      }
+    }
+
+    /* Divider */
+    .divider {
+      width: 100%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border), transparent);
+    }
+
+    /* Event title */
+    .event-title {
+      text-align: center;
+    }
+    .event-name {
+      font-family: var(--display);
+      font-size: clamp(14px, 4vw, 18px);
+      font-weight: 700;
+      letter-spacing: 4px;
+      color: var(--text);
+      line-height: 1.4;
+    }
+    .event-sub {
+      font-size: 10px;
+      letter-spacing: 3px;
+      color: var(--text-dim);
+      margin-top: 4px;
+    }
+
+    /* Access level */
+    .access-pill {
+      background: rgba(14,165,233,0.1);
+      border: 1px solid rgba(14,165,233,0.3);
+      border-radius: 100px;
+      padding: 7px 18px;
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--accent);
+      text-transform: uppercase;
+    }
+
+    /* Description */
+    .description {
+      text-align: center;
+      font-size: clamp(12px, 3.5vw, 13px);
+      line-height: 1.8;
+      color: var(--text-dim);
+      letter-spacing: 0.5px;
+      padding: 0 4px;
+    }
+    .description em {
+      font-style: normal;
+      color: rgba(200,230,255,0.6);
+    }
+
+    /* Data rows */
+    .data-rows {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .data-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px;
+      background: rgba(14,165,233,0.04);
+      border: 1px solid rgba(14,165,233,0.1);
+      border-radius: 8px;
+    }
+    .data-key {
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      text-transform: uppercase;
+    }
+    .data-val {
+      font-size: 11px;
+      letter-spacing: 1px;
+      color: var(--text);
+    }
+    .data-val.green { color: var(--green); }
+
+    /* Card footer */
+    .card-footer {
+      width: 100%;
+      background: rgba(6,13,26,0.8);
+      border: 1px solid rgba(34,197,94,0.15);
+      border-top: none;
+      border-radius: 0 0 16px 16px;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .footer-hash {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: var(--text-dim);
+      opacity: 0.5;
+    }
+    .footer-stamp {
+      font-size: 9px;
+      letter-spacing: 1.5px;
+      color: var(--green);
+      opacity: 0.6;
+    }
+
+    /* Timestamp below card */
+    .timestamp {
+      margin-top: 20px;
+      font-size: 10px;
+      letter-spacing: 2px;
+      color: var(--text-dim);
+      opacity: 0.4;
+      text-align: center;
+    }
+
+    /* Responsive tweaks */
+    @media (max-width: 400px) {
+      .card { padding: 28px 18px 20px; }
+      .card-header, .card-footer { padding: 12px 16px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="scanlines"></div>
+<div class="corner tl"></div>
+<div class="corner tr"></div>
+<div class="corner bl"></div>
+<div class="corner br"></div>
+
+<div id="app">
+
+  <!-- SCREEN 1: LOADING -->
+  <div id="screen-loading">
+    <div class="logo-mark">
+      <div class="logo-inner">U26</div>
+    </div>
+    <div class="loading-text">
+      Verifying Authorization<span>.</span><span>.</span><span>.</span>
+    </div>
+    <div class="progress-track">
+      <div class="progress-bar" id="progress-bar"></div>
+    </div>
+    <div class="sys-log" id="sys-log">Initializing secure channel...</div>
+  </div>
+
+  <!-- SCREEN 2: APPROVED -->
+  <div id="screen-approved">
+    <div class="card-header">
+      <span class="header-id">SYS://UGADI-26/AUTH</span>
+      <span class="header-live"><span class="live-dot"></span>VERIFIED</span>
+    </div>
+
+    <div class="card">
+      <!-- Checkmark -->
+      <div class="check-wrap">
+        <div class="check-ring"></div>
+        <div class="check-ring-outer"></div>
+        <div class="check-bg"></div>
+        <div class="check-icon">
+          <svg class="check-svg" viewBox="0 0 24 24">
+            <path class="check-path" d="M5 13l4 4L19 7"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Status -->
+      <div class="status-badge">
+        <div class="status-label">Authorization Status</div>
+        <div class="status-value">APPROVED</div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Event title -->
+      <div class="event-title">
+        <div class="event-name">UGADI 26</div>
+        <div class="event-name">AUTHORIZATION CHECK</div>
+        <div class="event-sub">CORE COMMITTEE · VERIFIED ACCESS</div>
+      </div>
+
+      <!-- Access pill -->
+      <div class="access-pill">Core Committee Access</div>
+
+      <div class="divider"></div>
+
+      <!-- Description -->
+      <div class="description">
+        This ID grants the holder <em>Core Committee Access</em> for the Ugadi 26 event.<br><br>
+        Handle with respect.<br>
+        <em>They might be solving problems<br>you don't even know exist.</em>
+      </div>
+
+      <!-- Data rows -->
+      <div class="data-rows">
+        <div class="data-row">
+          <span class="data-key">Event</span>
+          <span class="data-val">Ugadi 26</span>
+        </div>
+        <div class="data-row">
+          <span class="data-key">Access Level</span>
+          <span class="data-val green">Core Committee</span>
+        </div>
+        <div class="data-row">
+          <span class="data-key">Status</span>
+          <span class="data-val green">✓ Authorized</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-footer">
+      <span class="footer-hash" id="footer-hash">0x00000000</span>
+      <span class="footer-stamp">UGADI-26 · SECURE</span>
+    </div>
+
+    <div class="timestamp" id="timestamp"></div>
+  </div>
+
+</div>
+
+<script>
+  const logs = [
+    "Initializing secure channel...",
+    "Fetching authorization token...",
+    "Validating committee credentials...",
+    "Cross-referencing event registry...",
+    "Decrypting access permissions...",
+    "Authorization confirmed.",
+  ];
+
+  const bar = document.getElementById("progress-bar");
+  const sysLog = document.getElementById("sys-log");
+  const screenLoading = document.getElementById("screen-loading");
+  const screenApproved = document.getElementById("screen-approved");
+  const footerHash = document.getElementById("footer-hash");
+  const tsEl = document.getElementById("timestamp");
+
+  // Generate fake hash
+  const hash = "0x" + [...Array(8)].map(() => Math.floor(Math.random()*16).toString(16)).join("").toUpperCase();
+  footerHash.textContent = hash;
+
+  // Timestamp
+  const now = new Date();
+  tsEl.textContent = "VERIFIED · " + now.toISOString().replace("T", " ").slice(0, 19) + " UTC";
+
+  // Animate progress bar + log messages
+  let progress = 0;
+  let logIndex = 0;
+  const totalDuration = 2600; // ms
+  const interval = 40;
+  const steps = totalDuration / interval;
+  let step = 0;
+
+  const timer = setInterval(() => {
+    step++;
+    progress = Math.min(100, (step / steps) * 100);
+    bar.style.width = progress + "%";
+
+    // Update log text at thresholds
+    const newLogIndex = Math.min(logs.length - 1, Math.floor((progress / 100) * logs.length));
+    if (newLogIndex !== logIndex) {
+      logIndex = newLogIndex;
+      sysLog.style.opacity = "0";
+      setTimeout(() => {
+        sysLog.textContent = logs[logIndex];
+        sysLog.style.opacity = "0.6";
+      }, 200);
+    }
+
+    if (step >= steps) {
+      clearInterval(timer);
+      // Transition
+      setTimeout(() => {
+        screenLoading.classList.add("hide");
+        setTimeout(() => {
+          screenLoading.style.display = "none";
+          screenApproved.classList.add("show");
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              screenApproved.classList.add("visible");
+            });
+          });
+        }, 600);
+      }, 300);
+    }
+  }, interval);
+</script>
+
+</body>
+</html>
